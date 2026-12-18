@@ -46,7 +46,12 @@ worktree を作る・消すのは `WorktreeCreate` / `WorktreeRemove` のフッ�
 `.codex/hooks.json` は変えない。Codex は hook の宣言が変わるたびに、人の信頼（`/hooks`）をやり直させるため。
 Codex には WorktreeCreate のフックが無いので、worktree は `pnpm wt:new` で作る（Codex アプリの worktree 機能では依存と git のフックが揃わない）。
 
-画面の確認には、信頼済みのプロジェクトの `.codex/config.toml` に登録した Playwright MCP を使う。
+画面の確認には Playwright MCP を使う。登録と設定はリポジトリに置き、ユーザー設定には書かない（別のマシンで clone しても同じに動く。信頼したフォルダでは、同じ名前の MCP はリポジトリの設定がユーザー設定に勝つ）。
+
+- Claude Code: `.mcp.json` に登録し、設定（headless・headless shell・`ja-JP`・`Asia/Tokyo`）は `.claude/playwright-mcp.json`。起動コマンドは作業ツリーの根から設定を読み、`$HOME` へ移ってから `npx` を叩く（リポジトリの中だと `devEngines.runtime` を踏んで起動のたびに Node を取りに行く）。承認は `.claude/settings.json` の `enabledMcpjsonServers`、プラグイン版は `enabledPlugins` で切る（二重に起動しない）。目で見たいときは、その人の手元だけ `claude mcp add -s local playwright …` で headed の登録を足す（local がリポジトリに勝ち、消せば戻る）
+- Codex: `.codex/config.toml` に登録（信頼済みのプロジェクトでだけ読まれる）。版は Claude Code と揃える（テストが見る）
+- `codex exec`（sandbox の中）ではブラウザを起動させない。sandbox がブラウザの起動を拒み、Codex が別のブラウザを試すと起動の途中で落ちて OS のクラッシュの画面が人の作業の前面に出る。skill `delegate` の依頼と `.codex/config.toml` の読み替えに書いてある
+
 初回にブラウザが見つからないときは、同ファイルの `@playwright/mcp` の版を使い、`npx --yes @playwright/mcp@<版> install-browser chrome-for-testing` で導入する。
 確認用の worktree で新しい Codex セッションを開くと、そのセッション専用のブラウザで skill `verify-ui` の手順を実行できる。
 

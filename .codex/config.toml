@@ -18,6 +18,7 @@ developer_instructions = '''
   - `Agent` / `Explore`（サブエージェント）→ Codex のサブエージェント。使えなければ自分で調べる。skill `delegate` の「Codex へ出す」は、Codex 自身が読んでいるときは入れ子にせず Codex のサブエージェントを使う。
   - `run_in_background` → 終わらないコマンド（dev サーバーなど）は裏で立てて、終わったら `pnpm dev:stop` で自分の分だけ止める。
   - skill `verify-ui` の Playwright MCP（`browser_*`）→ Codex に同じ MCP があれば同じ手順で使う。無ければ画面は押さず、PR の「確かめていないこと」に書く。
+- `codex exec` で sandbox の中から動かされているときは、ブラウザ（Playwright の Chromium・Firefox・WebKit、Safari、`open`）と HTTP サーバーを起動しない。別のブラウザで試さず、sandbox の外で動かす権限も求めない。sandbox の中ではブラウザが起動の途中で落ち、そのたびに OS のクラッシュの画面が人の作業の前面に出るため。画面の確認は呼び出し元が行うので、報告に「ブラウザ確認: 未実施」と書く。
 - `.claude/settings.json` の deny / ask と hook は Codex にも効かせてある。止められたら回避策を探さず、理由に従う（必要なら人に頼む）。
 - `.claude/rules/*.md`（触るパスごとの規約）は hook がファイルを触った時点で載せる。編集するファイルの規約がまだ載っていなければ、そのパスに当たる `paths:` を持つ規約を自分で開いて読む。
 '''
