@@ -585,34 +585,6 @@ describe("同時実行と参照の更新", () => {
     TEST_TIMEOUT,
   );
 
-  it.each(Array.from({ length: 25 }, (_, i) => i))(
-    "DIAG 同時作成 %i",
-    () => {
-      const f = fixture();
-      f.exe("git", 'if [ "$3" = fetch ]; then sleep 1; fi\nPATH="$ORIGINAL_PATH" exec git "$@"');
-      const r = inDir(
-        f.main,
-        "bash",
-        [
-          "-c",
-          [
-            'bash -x "$1" 2-one > "$TMPDIR/first" 2>"$TMPDIR/e1" & first=$!',
-            'bash -x "$1" fix-2-two > "$TMPDIR/second" 2>"$TMPDIR/e2" & second=$!',
-            'ok=0; wait "$first" && ok=$((ok+1)); wait "$second" && ok=$((ok+1)); echo "$ok"',
-          ].join("\n"),
-          "test",
-          join(dirname(PRUNE), "create.sh"),
-        ],
-        { ...f.env, SKIP_WT_PRUNE: "1" },
-      );
-      const e1 = readFileSync(join(f.base, "e1"), "utf8");
-      const e2 = readFileSync(join(f.base, "e2"), "utf8");
-      if (r.stdout.trim() !== "1") console.log(`=== DIAG ok=${r.stdout}\n--- e1\n${e1}\n--- e2\n${e2}`);
-      expect(r.stdout.trim()).toBe("1");
-    },
-    TEST_TIMEOUT,
-  );
-
   it(
     "同じ番号を同時に作った場合は一方だけが登録される",
     () => {
