@@ -9,7 +9,9 @@
 # worktree が増えて同時に走ると CPU 要求が実コアの数倍になる。**順番待ちにした方が合計スループットは上がる。**
 # 重い工程どうしは**同じ名前**で並ばせる（名前が割れると互いを知らないまま両方走る）。
 #
-# なぜ mkdir か: macOS に flock(1) が無い。mkdir は POSIX でアトミック（既にあれば失敗する）。
+# なぜ mkdir と noclobber か: macOS に flock(1) が無い。mkdir(2) はアトミックだが、mkdir(1) は実装による
+# （uutils の mkdir は同時に呼ぶと両方が成功を返す）。そこで置き場を mkdir で作り、取得は中の owner を
+# bash の noclobber（O_EXCL で開く）で作れた1本だけに決める。外の道具のアトミック性に頼らない。
 # 置き去り: 持ち主の PID が生きているかで判定して片づける。待機が上限に達したら取得を見送る。
 # 入れ子: 取得済みの名前を SINGLE_RUN_HELD で子へ伝え、同じ名前の2回目は素通りさせる（自分を待って固まらない）。
 #
@@ -33,13 +35,18 @@ single_run_release() {
   SINGLE_RUN_LOCK=""
 }
 
+# 記録を O_EXCL で作る。既にあれば（同時に来た別の1本が先に作れば）失敗する。
+single_run_claim() {
+  (set -C && printf '%s %s %s\n' "$$" "$(date +%s)" "$PWD" >"$1") 2>/dev/null
+}
+
 single_run_lock() {
   local name=$1 max_wait=${2:-5} dir=${3:-${TMPDIR:-/tmp}} lock owner pid started path reason
   lock="$dir/${name}.lock"
   SINGLE_RUN_WAITED=0
   case " $SINGLE_RUN_HELD " in *" $name "*) return 0 ;; esac
 
-  while ! mkdir "$lock" 2>/dev/null; do
+  while ! { mkdir "$lock" 2>/dev/null && single_run_claim "$lock/owner"; }; do
     if [ ! -d "$lock" ]; then
       printf '  %d秒待機: ロックを作成できない: %s\n' "$SINGLE_RUN_WAITED" "$lock"
       return 1
@@ -52,14 +59,14 @@ single_run_lock() {
     read -r pid started path <<<"$owner"
     if [[ $pid =~ ^[1-9][0-9]*$ && $started =~ ^[1-9][0-9]*$ && -n $path ]]; then
       reason="先行の処理（PID ${pid}）が使用中"
-      if ! kill -0 "$pid" 2>/dev/null && [ -O "$lock" ] && mkdir "$lock.reap" 2>/dev/null; then
+      if ! kill -0 "$pid" 2>/dev/null && [ -O "$lock" ] && single_run_claim "$lock.reap"; then
         # 片づける側も1本ずつ。先に別の待機者が片づけて新しい持ち主に替わっていれば触れない。
         local ps_status=0
         ps -p "$pid" >/dev/null 2>&1 || ps_status=$?
         if [ "$ps_status" -eq 1 ] && [ "$(cat "$lock/owner" 2>/dev/null)" = "$owner" ]; then
           rm -f "$lock/owner" && rmdir "$lock" && printf '  置き去りのロックを片づけた（PID %s）\n' "$pid"
         fi
-        rmdir "$lock.reap"
+        rm -f "$lock.reap"
         [ -d "$lock" ] || continue
       fi
     fi
@@ -78,5 +85,4 @@ single_run_lock() {
   trap single_run_release EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  printf '%s %s %s\n' "$$" "$(date +%s)" "$PWD" >"$lock/owner"
 }
