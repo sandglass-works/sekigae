@@ -1,6 +1,6 @@
 {
   // リポジトリの道具（エージェントのフック・スクリプト・テスト）と、根の設定ファイルの型検査。画面は web/tsconfig.json が見る。
-  // TypeScript は 6.0 に留める（7.0 には従来の JS API が無く、typescript-eslint と走査テストの土台が動かない）。
+  // 型検査は TypeScript 7.1 の tsc（別名 typescript7）。typescript-eslint と走査テストは 6.0 の API で同じ設定を読む。
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],

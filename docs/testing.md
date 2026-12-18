@@ -57,6 +57,6 @@
 
 ## 決めたこと
 
-- **道具も画面も TypeScript は 6.0。** 7.0（Go 実装）には従来の JS API が無く、typescript-eslint と走査テストの土台が動かない。画面だけ別の版にするほどの利点が無い。
+- **型検査は TypeScript 7.1、道具が読み込む TypeScript は 6.0。** 型検査（`typecheck`・`typecheck:web`）の `tsc` は 7 系を別名 `typescript7` で入れたもの。7 系（Go 実装）には従来の JS API が無いので、typescript-eslint と走査テストが読み込む `typescript` は 6 系の互換パッケージ `@typescript/typescript6`（コマンドは `tsc6` で、`tsc` とぶつからない）に寄せて残す。7.1 でもエラーは 6.0 と同じく 0 件のまま、時間は約 1/10、メモリは 2〜4 割になった（#77）。
 - **lint-staged は `--no-stash` で回す。** 既定では退避を `git stash` に積むが、stash は全 worktree で共有している。
 - **画面のテストは計算を偽物にしない。** 偽物にすると、Rust の判断と画面の前提がずれても緑になる。
