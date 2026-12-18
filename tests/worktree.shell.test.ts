@@ -640,6 +640,25 @@ describe("同時実行と参照の更新", () => {
     TEST_TIMEOUT,
   );
 
+  it(
+    "既にあっても成功を返す mkdir でも、使用中の作成ロックは取れない",
+    () => {
+      const f = fixture();
+      // uutils の mkdir は同時に呼ぶと両方が成功を返す。その最悪の形を常に起こす。
+      f.exe("mkdir", 'PATH="$ORIGINAL_PATH" exec mkdir -p "$@"');
+      const lock = join(f.main, ".git/wt-create-2.lock");
+      mkdirSync(lock);
+      const owner = `${process.pid} ${Math.floor(Date.now() / 1000)} fixture\n`;
+      writeFileSync(join(lock, "owner"), owner);
+      const r = f.create("2-one", { SKIP_WT_PRUNE: "1" });
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain("作成ロック");
+      expect(readFileSync(join(lock, "owner"), "utf8")).toBe(owner);
+      expect(git(f.main, "branch", "--list", "*/2-*")).toBe("");
+    },
+    TEST_TIMEOUT,
+  );
+
   it.each(["記録なし", "壊れた記録", "置き場がファイル"])(
     "%s のロックでは有限時間で復帰し、枝を残す",
     (kind) => {
