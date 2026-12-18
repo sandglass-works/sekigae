@@ -43,10 +43,24 @@ async function main(): Promise<string | undefined> {
     }
   }
 
-  const context = await rulesContext(tool, toolInput, cwd, input.session_id, commands);
-  return context === undefined
+  const { memoryNotice } = await import("./lib/memory.ts");
+  const contexts = [
+    safely(() => memoryNotice(tool, toolInput, commands)),
+    await rulesContext(tool, toolInput, cwd, input.session_id, commands).catch(() => undefined),
+  ].filter((c): c is string => c !== undefined);
+  return contexts.length === 0
     ? undefined
-    : JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: context } });
+    : JSON.stringify({
+        hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: contexts.join("\n\n") },
+      });
+}
+
+function safely(f: () => string | undefined): string | undefined {
+  try {
+    return f();
+  } catch {
+    return undefined;
+  }
 }
 
 async function rulesContext(

@@ -53,6 +53,15 @@ describe("入口（run.sh → pre-tool-use.ts）", () => {
     expect(hookOutput(stdout).hookSpecificOutput?.additionalContext).toContain(".claude/rules/workflows.md");
   });
 
+  it("メモリへ書くと置き場の確かめを載せ、止めない", () => {
+    const file = `${tmpdir()}/u/.claude/projects/-r/memory/a.md`;
+    const { stdout, status } = runHook({ tool_name: "Write", tool_input: { file_path: file }, cwd: ROOT });
+    expect(status).toBe(0);
+    const out = hookOutput(stdout).hookSpecificOutput;
+    expect(out?.additionalContext).toContain("メモリへ書こうとしている");
+    expect(out?.permissionDecision).toBeUndefined();
+  });
+
   it("Bash で規約の paths に当たると、セッションで1回だけ載せる", () => {
     const session = `test-${process.pid}-${Date.now()}`;
     const input = { ...bash("sed -n 1,5p .github/workflows/ci.yml"), session_id: session };
