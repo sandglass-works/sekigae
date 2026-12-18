@@ -1,5 +1,5 @@
 /**
- * タスクごとの git worktree の作る・消す仕掛け（scripts/worktree/・scripts/dev-stop.sh・.husky/post-merge）を固定する。
+ * タスクごとの git worktree の作る・消す仕掛け（scripts/worktree/・scripts/dev-stop.sh・.husky/post-merge・post-rewrite）を固定する。
  *
  * **このリポジトリ自身には当てない。** 毎回、一時ディレクトリに git リポジトリと worktree を作り、cwd をそこに固定する
  * （判定を間違えたスクリプトが、テストを走らせている worktree を消すのを防ぐ）。
@@ -21,6 +21,7 @@ const REMOVE = join(REPO_ROOT, "scripts/worktree/remove.sh");
 const PRUNE = join(REPO_ROOT, "scripts/worktree/prune.sh");
 const DEV_STOP = join(REPO_ROOT, "scripts/dev-stop.sh");
 const POST_MERGE = join(REPO_ROOT, ".husky/post-merge");
+const POST_REWRITE = join(REPO_ROOT, ".husky/post-rewrite");
 /** スクリプトは中で lsof（全プロセスの走査）と sleep を使うので、ほかのテストより長く待つ。 */
 const SCRIPT_TIMEOUT = 20_000;
 const TEST_TIMEOUT = 30_000;
@@ -477,6 +478,95 @@ describe("post-merge", () => {
       });
       expect(hook(main, { SHELL: userShell }).status).toBe(0);
       expect(await waitFor(main, "gh=")).toContain("gh=from-user-shell");
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("post-rewrite（rebase の pull）", () => {
+  const log = (main: string) => join(main, ".git", "wt-prune.log");
+  const id = ["-c", "user.name=t", "-c", "user.email=t@localhost"];
+
+  async function waitFor(main: string, text: string): Promise<string> {
+    for (let i = 0; i < 100; i++) {
+      const s = existsSync(log(main)) ? readFileSync(log(main), "utf8") : "";
+      if (s.includes(text)) return s;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return existsSync(log(main)) ? readFileSync(log(main), "utf8") : "";
+  }
+
+  /** 本体に push していないコミットを1つ置き、上流に別のコミットを足す（rebase の pull で早送りにならない形）。 */
+  function divergedMain() {
+    const { main } = repoWithWorktree();
+    const base = dirname(main);
+    const upstream = join(base, "upstream.git");
+    const other = join(base, "other");
+    execFileSync("git", ["clone", "-q", "--bare", main, upstream], { env: childEnv(), timeout: SCRIPT_TIMEOUT });
+    git(main, "remote", "add", "origin", upstream);
+    git(main, "fetch", "-q", "origin");
+    git(main, "branch", "-q", "-u", "origin/main");
+    execFileSync("git", ["clone", "-q", upstream, other], { env: childEnv(), timeout: SCRIPT_TIMEOUT });
+    writeFileSync(join(other, "b.txt"), "b\n");
+    git(other, "add", ".");
+    git(other, ...id, "commit", "-q", "-m", "upstream");
+    git(other, "push", "-q", "origin", "main");
+    writeFileSync(join(main, "a.txt"), "a\n");
+    git(main, "add", "a.txt");
+    git(main, ...id, "commit", "-q", "-m", "local");
+    // 遅くない片づけの代わり。走ったことだけをログに残す。
+    mkdirSync(join(main, "scripts", "worktree"), { recursive: true });
+    writeFileSync(join(main, "scripts", "worktree", "prune.sh"), "echo prune-ran\n");
+    return main;
+  }
+
+  /** husky の呼び方（`sh -e <フック>`）を真似た入口を、指定したフックの分だけ置く。 */
+  function hooksDir(main: string, names: string[]) {
+    const dir = join(dirname(main), "hooks");
+    mkdirSync(dir, { recursive: true });
+    for (const name of names) {
+      writeFileSync(join(dir, name), `#!/bin/sh\nexec sh -e "${join(REPO_ROOT, ".husky", name)}" "$@"\n`, {
+        mode: 0o755,
+      });
+    }
+    return dir;
+  }
+
+  const pullRebase = (main: string, dir: string) =>
+    inDir(main, "git", [...id, "-c", `core.hooksPath=${dir}`, "-c", "pull.rebase=true", "pull", "-q"], {
+      CI: "",
+      SKIP_WT_PRUNE: "",
+    });
+
+  it(
+    "手元にコミットがあると、rebase の pull では post-merge が走らない（post-rewrite が要る理由）",
+    async () => {
+      const main = divergedMain();
+      expect(pullRebase(main, hooksDir(main, ["post-merge"])).status).toBe(0);
+      await new Promise((r) => setTimeout(r, 500));
+      expect(existsSync(log(main))).toBe(false);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "post-rewrite を置けば、rebase の pull でも片づけが走る",
+    async () => {
+      const main = divergedMain();
+      expect(pullRebase(main, hooksDir(main, ["post-merge", "post-rewrite"])).status).toBe(0);
+      expect(await waitFor(main, "prune-ran")).toContain("prune-ran");
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "amend では何もしない／worktree の中では何もしない",
+    () => {
+      const { main, wt } = repoWithWorktree();
+      const env = { CI: "", SKIP_WT_PRUNE: "" };
+      expect(inDir(main, "sh", ["-e", POST_REWRITE, "amend"], env).status).toBe(0);
+      expect(inDir(wt, "sh", ["-e", POST_REWRITE, "rebase"], env).status).toBe(0);
+      expect(existsSync(log(main))).toBe(false);
     },
     TEST_TIMEOUT,
   );

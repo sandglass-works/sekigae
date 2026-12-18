@@ -56,6 +56,7 @@ cwd だけで判定すると、それらまで止めてしまう（実際に、�
 マージ済みの PR の worktree とブランチを、必ず通る操作のついでに片づける（定期実行にはしない）。
 
 - 本体のクローンで `git pull` した後（`.husky/post-merge` が裏で流す。結果は `.git/wt-prune.log`）
+  - rebase で pull したとき（`pull.rebase=true`・エディタの「プル（リベース）」）は `.husky/post-rewrite` からも同じものを流す。本体に push していないコミットがあると、rebase の pull では git が post-merge を呼ばず post-rewrite だけを呼ぶため
 - `pnpm wt:new` で新しいブランチを作る直前
 
 消すのは、PR が MERGED・手元の先頭が PR の head と同じ・origin の先頭も同じ・中でプロセスが動いていない・未コミットの変更も追跡外のファイルも無い、を全部満たすものだけ。
