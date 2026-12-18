@@ -25,6 +25,9 @@ Claude Code と Codex の両方で、同じ指示・skill・歯止めが効く�
 
 もう1つ、フックは `.claude/rules/*.md` を、その `paths:` に当たるファイルを Write や Bash で触ったときにも載せる（Claude Code は Read したときにしか載せないため）。
 
+止めずに知らせるだけのものもある。エージェントのメモリ（`~/.claude/projects/<名前>/memory/`）へ書く直前に、置き場の確かめ（決まりはリポジトリへ・その場かぎりのことは書かない・報告でどこへ書いたかを言う）を載せる（`lib/memory.ts`）。
+CLAUDE.md の1行と skill `claude-config` だけでは、メモリ機能の組み込みの指示（覚えたことはメモリへ）が先に効いて守られなかったため。このマシンだけのことはメモリが正しい置き場なので、止めはしない。
+
 フックは1つの Node のプロセス（`pre-tool-use.ts`）にまとめてある。Bash を呼ぶたびに判定の数だけ Node を起こさないため。
 動かす Node は `devEngines.runtime` で入る `node_modules/.bin/node`（`.claude/hooks/run.sh`）。
 
