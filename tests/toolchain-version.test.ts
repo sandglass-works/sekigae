@@ -47,15 +47,17 @@ describe("道具の版", () => {
     const pkg = JSON.parse(readSource("package.json")) as {
       devDependencies: Record<string, string>;
     };
-    // @types/node は Node の版に、typescript は 6.0（docs/testing.md「決めたこと」）に留める。
+    // @types/node は Node の版に留める。TypeScript は型検査の tsc を 7 系の別名 typescript7 に、
+    // 道具が読み込む typescript を 6 系の互換パッケージに分ける（docs/testing.md「決めたこと」）。
     const nodeMajor = readSource(".nvmrc").trim();
     expect(pkg.devDependencies["@types/node"]).toMatch(new RegExp(`^\\^${nodeMajor}\\.`));
-    expect(pkg.devDependencies["typescript"]).toMatch(/^~6\.0\./);
+    expect(pkg.devDependencies["typescript"]).toMatch(/^npm:@typescript\/typescript6@\^6\./);
+    expect(pkg.devDependencies["typescript7"]).toMatch(/^npm:typescript@\^7\./);
 
     const npm = readSource(".github/dependabot.yml")
       .split(/^ {2}- package-ecosystem: /m)
       .find((s) => s.startsWith("npm"));
-    for (const name of ["@types/node", "typescript"]) {
+    for (const name of ["@types/node", "typescript", "typescript7"]) {
       expect(npm, name).toMatch(
         new RegExp(
           `- dependency-name: "${name.replace("/", "\\/")}"\\n\\s+update-types: \\["version-update:semver-major"\\]`,
